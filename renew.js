@@ -326,6 +326,7 @@ async function main() {
       process.exit(1);
     }
     const raw = serversResp.data;
+    log(`  /api/client raw: ${JSON.stringify(raw).slice(0, 600)}`);
     const servers = Array.isArray(raw?.data) ? raw.data.map((s) => s.attributes || s) : [];
     log(`[5] Found ${servers.length} server(s)`);
 
@@ -373,18 +374,36 @@ async function main() {
     // 新版 hosting apps（免费 bot 托管项目）续期：订阅里 kind=hosting 且可续期的项目
     try {
       const subsResp = await apiFetch(page, '/api/client/credits/subscriptions');
+      log(`  /credits/subscriptions status: ${subsResp.status}`);
       const subs = subsResp.status === 200
-        ? (Array.isArray(subsResp.data?.data) ? subsResp.data.data : (Array.isArray(subsResp.data?.subscriptions) ? subsResp.data.subscriptions : (Array.isArray(subsResp.data) ? subsResp.data : [])))
+        ? (Array.isArray(subsResp.data?.subscriptions) ? subsResp.data.subscriptions
+          : Array.isArray(subsResp.data?.data) ? subsResp.data.data
+          : Array.isArray(subsResp.data) ? subsResp.data : [])
         : [];
-      const renewables = subs.filter((s) => s && s.can_renew === true && s.service_id && s.kind === 'hosting');
-      if (renewables.length) log(`[6] Found ${renewables.length} renewable hosting app(s)`);
-      for (const app of renewables) {
-        log(`\n--- [hosting] ${app.name || app.service_id} ---`);
-        const r = await apiFetch(page, `/api/client/hosting/apps/${encodeURIComponent(app.service_id)}/renew`, { method: 'POST', body: {} });
-        log(`  Response (${r.status}): ${JSON.stringify(r.data).slice(0, 300)}`);
-        if (r.status >= 200 && r.status < 300) results.push(`✅ ${app.name || app.service_id}: Renewed!`);
-        else results.push(`⚠️ ${app.name || app.service_id}: ${r.data?.error || r.data?.detail || 'HTTP ' + r.status}`);
+      log(`[6] Found ${subs.length} subscription(s)`);
+      if (!subs.length) log(`  subscriptions raw: ${JSON.stringify(subsResp.data).slice(0, 800)}`);
+      for (const sub of subs) {
+        log(`  - ${sub.name || sub.id || '?'} | kind=${sub.kind} category=${sub.category} model=${sub.model} can_renew=${sub.can_renew} renew_opens_at=${sub.renew_opens_at} expires_at=${sub.expires_at} service_id=${sub.service_id} has_subscription=${sub.has_subscription} suspended=${sub.suspended}`);
       }
+      const renewables = subs.filter((s) => s && s.can_renew === true && s.service_id);
+      for (const app of renewables) {
+        const id = app.service_id;
+        log(`\n--- [hosting] ${app.name || id} ---`);
+        const r = await apiFetch(page, `/api/client/hosting/apps/${encodeURIComponent(id)}/renew`, { method: 'POST', body: {} });
+        log(`  Response (${r.status}): ${JSON.stringify(r.data).slice(0, 300)}`);
+        if (r.status >= 200 && r.status < 300) results.push(`✅ ${app.name || id}: Renewed!`);
+        else if (r.data && r.data.error === 'renewal_not_available') results.push(`⏳ ${app.name || id}: Not available yet`);
+        else results.push(`⚠️ ${app.name || id}: ${r.data?.error || r.data?.detail || r.data?.message || 'HTTP ' + r.status}`);
+      }
+      const notYet = subs.filter((s) => s && s.can_renew !== true && s.renew_opens_at && s.service_id);
+      for (const app of notYet) {
+        results.push(`⏳ ${app.name || app.service_id}: Not available yet (opens: ${app.renew_opens_at})`);
+      }
+      // 额外诊断：hosting 概览接口（帮助确认字段结构）
+      try {
+        const h = await apiFetch(page, '/api/client/hosting');
+        log(`  /api/client/hosting status=${h.status} body=${JSON.stringify(h.data).slice(0, 500)}`);
+      } catch (e) {}
     } catch (e) {
       log(`[6] hosting apps check skipped: ${e.message}`);
     }
