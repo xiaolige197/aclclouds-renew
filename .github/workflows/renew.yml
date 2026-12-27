@@ -8,7 +8,10 @@ on:
 
 jobs:
   renew:
-    runs-on: ubuntu-latest
+    # 用 Windows runner：GitHub 的 Windows runner 有交互式桌面，可跑有头浏览器，
+    # 比 ubuntu-latest(headless) 更不容易被风控/验证码判定为自动化
+    # （见 bot-hosting Turnstile 修复经验：Linux headless 会被判 Verification failed）。
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -18,11 +21,10 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Playwright
+      - name: Install dependencies
         run: |
-          npm init -y
-          npm install playwright
-          npx playwright install chromium --with-deps
+          npm install
+          npx playwright install chromium
 
       - name: Run renew script
         env:
@@ -31,4 +33,5 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           PROXY_URL: ${{ secrets.PROXY_URL }}
+          HEADLESS: 'false'
         run: node renew.js
