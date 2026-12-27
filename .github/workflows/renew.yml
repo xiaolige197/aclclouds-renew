@@ -2,8 +2,9 @@ name: ACLClouds Auto-Renew
 
 on:
   schedule:
-    # Every 2 days at 00:00 UTC
-    - cron: '0 0 */2 * *'
+    # 每天 00:00 UTC（北京时间 08:00）跑一次：免费项目的续期窗口只有到期前几天，
+    # 每 2 天一次容易踩在窗口边缘或错过（renew_opens_at / expires_at 以站点时区为准）。
+    - cron: '0 0 * * *'
   workflow_dispatch:
 
 jobs:
